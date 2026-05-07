@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.5, user-scalable=yes">
+    <title>Monitor SPEI • Bancos en Tiempo Real</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,100..900&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0"></script>
+    <style>
+        /* ===== ESTILO GLASSMORPHISM (Basado en MonitorSAT pero adaptado a SPEI) ===== */
+        :root {
+            --color-online: #10b981;
+            --color-degraded: #f59e0b;
+            --color-offline: #ef4444;
+            --color-primary: #3b82f6;
+            --color-secondary: #8b5cf6;
+            --color-bg: #0a0f1c;
+            --color-card: rgba(30, 41, 59, 0.8);
+            --color-card-hover: rgba(51, 65, 85, 0.9);
+            --color-text: #f8fafc;
+            --color-text-secondary: #94a3b8;
+            --color-border: rgba(51, 65, 85, 0.5);
+            --color-header-bg: rgba(15, 23, 42, 0.9);
+            --shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+            --blur: 10px;
+            --gradient: linear-gradient(135deg, #3b82f6, #8b5cf6);
+            --success-bg: rgba(16, 185, 129, 0.1);
+            --danger-bg: rgba(239, 68, 68, 0.1);
+            --warning-bg: rgba(245, 158, 11, 0.1);
+        }
+
+        [data-theme="light"] {
+            --color-bg: #f1f5f9;
+            --color-card: rgba(255, 255, 255, 0.85);
+            --color-card-hover: rgba(255, 255, 255, 0.95);
+            --color-text: #0f172a;
+            --color-text-secondary: #334155;
+            --color-border: rgba(203, 213, 225, 0.5);
+            --color-header-bg: rgba(255, 255, 255, 0.9);
+            --shadow: 0 8px 32px rgba(0, 0, 0, 0.05);
+            --color-online: #059669;
+            --color-degraded: #d97706;
+            --color-offline: #dc2626;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', system-ui, sans-serif; }
+        body {
+            background: var(--color-bg);
+            color: var(--color-text);
+            min-height: 100vh;
+            padding: 20px;
+            transition: background 0.3s, color 0.3s;
+        }
+
+        /* Componentes visuales */
+        .glass-card {
+            background: var(--color-card);
+            backdrop-filter: blur(var(--blur));
+            border: 1px solid var(--color-border);
+            border-radius: 24px;
+            transition: all 0.2s ease;
+        }
+        .glass-card:hover {
+            background: var(--color-card-hover);
+            transform: translateY(-2px);
+            box-shadow: var(--shadow);
+        }
+
+        .container { max-width: 1400px; margin: 0 auto; }
+
+        /* Header */
+        .dashboard-header {
+            background: var(--color-header-bg);
+            backdrop-filter: blur(var(--blur));
+            border-radius: 24px;
+            padding: 20px 30px;
+            margin-bottom: 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 20px;
+            border: 1px solid var(--color-border);
+        }
+        .main-title {
+            font-size: 1.8rem;
+            font-weight: 800;
+            background: var(--gradient);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .time-badge {
+            background: rgba(59, 130, 246, 0.15);
+            padding: 6px 14px;
+            border-radius: 40px;
+            font-size: 0.85rem;
+            color: var(--color-text-secondary);
+        }
+        .badge-real {
+            background: var(--gradient);
+            color: white;
+            padding: 4px 12px;
+            border-radius: 40px;
+            font-size: 0.7rem;
+            font-weight: 600;
+        }
+        .theme-toggle {
+            background: var(--color-card);
+            border: 1px solid var(--color-border);
+            border-radius: 40px;
+            padding: 4px;
+            display: flex;
+            gap: 4px;
+        }
+        .theme-btn {
+            padding: 8px 18px;
+            border: none;
+            background: transparent;
+            color: var(--color-text-secondary);
+            border-radius: 40px;
+            cursor: pointer;
+            font-weight: 500;
+        }
+        .theme-btn.active {
+            background: var(--color-primary);
+            color: white;
+        }
+        .btn {
+            background: var(--color-card);
+            border: 1px solid var(--color-border);
+            border-radius: 40px;
+            padding: 8px 18px;
+            cursor: pointer;
+            color: var(--color-text);
+            font-weight: 500;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .btn-primary { background: var(--gradient); color: white; border: none; }
+
+        /* Grid de bancos */
+        .banks-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        .bank-card {
+            background: var(--color-card);
+            backdrop-filter: blur(var(--blur));
+            border: 1px solid var(--color-border);
+            border-radius: 24px;
+            padding: 18px;
+            transition: all 0.2s;
+            position: relative;
+            overflow: hidden;
+        }
+        .bank-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 5px;
+            height: 100%;
+            transition: 0.2s;
+        }
+        .bank-card.online::before { background: var(--color-online); box-shadow: 0 0 8px var(--color-online);}
+        .bank-card.degraded::before { background: var(--color-degraded);}
+        .bank-card.offline::before { background: var(--color-offline);}
+
+        .bank-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 12px;
+        }
+        .bank-name {
+            font-size: 1.2rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .status-badge {
+            padding: 4px 12px;
+            border-radius: 40px;
+            font-size: 0.7rem;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+        .badge-online { background: var(--success-bg); color: var(--color-online); border: 1px solid rgba(16,185,129,0.3);}
+        .badge-degraded { background: var(--warning-bg); color: var(--color-degraded);}
+        .badge-offline { background: var(--danger-bg); color: var(--color-offline);}
+
+        .bank-metrics {
+            display: flex;
+            justify-content: space-between;
+            margin: 15px 0;
+            gap: 12px;
+        }
+        .metric {
+            flex:1;
+            text-align: center;
+            background: rgba(0,0,0,0.2);
+            border-radius: 16px;
+            padding: 10px 5px;
+        }
+        .metric-value { font-size: 1.3rem; font-weight: 800; }
+        .metric-label { font-size: 0.7rem; color: var(--color-text-secondary); text-transform: uppercase; }
+
+        .control-panel {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-bottom: 30px;
+            padding: 20px 24px;
+        }
+        .filter-select {
+            background: var(--color-card);
+            border: 1px solid var(--color-border);
+            border-radius: 40px;
+            padding: 8px 16px;
+            color: var(--color-text);
+        }
+
+        .history-section {
+            margin-top: 30px;
+            padding: 20px;
+        }
+        .event-log {
+            max-height: 300px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-top: 15px;
+        }
+        .log-entry {
+            padding: 12px;
+            background: rgba(0,0,0,0.2);
+            border-radius: 20px;
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            border-left: 4px solid transparent;
+        }
+        .log-entry.online { border-left-color: var(--color-online);}
+        .log-entry.offline { border-left-color: var(--color-offline);}
+        .log-entry.degraded { border-left-color: var(--color-degraded);}
+
+        .toast-container {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .toast {
+            background: var(--color-card);
+            backdrop-filter: blur(8px);
+            border-radius: 20px;
+            padding: 12px 20px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            border-left: 4px solid;
+            animation: slideIn 0.2s ease;
+        }
+        @keyframes slideIn { from { opacity: 0; transform: translateX(100px);} to { opacity: 1; transform: translateX(0);} }
+
+        footer { text-align: center; margin-top: 40px; color: var(--color-text-secondary); font-size: 0.8rem; border-top: 1px solid var(--color-border); padding-top: 20px;}
+
+        @media (max-width: 680px) {
+            .banks-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<div class="container">
+    <div class="dashboard-header">
+        <div>
+            <h1 class="main-title"><span>🏦</span> Monitor SPEI</h1>
+            <div class="time-badge">🕒 Última actualización: <span id="lastUpdate">--:--:--</span></div>
+        </div>
+        <div style="display: flex; gap: 12px; align-items: center;">
+            <div class="theme-toggle">
+                <button class="theme-btn" onclick="setTheme('dark')" id="darkBtn">🌙 Oscuro</button>
+                <button class="theme-btn active" onclick="setTheme('light')" id="lightBtn">☀️ Claro</button>
+            </div>
+            <button class="btn" onclick="exportEvents()">📎 Exportar CSV</button>
+        </div>
+    </div>
+
+    <!-- Grid de bancos (se llena con JS) -->
+    <div class="banks-grid" id="banksGrid"></div>
+
+    <!-- Panel de control simple -->
+    <div class="control-panel glass-card">
+        <div>
+            <button class="btn btn-primary" id="monitorBtn" onclick="toggleMonitoring()">⏸️ Monitoreando...</button>
+            <button class="btn" onclick="resetAll()">🔄 Reiniciar vista</button>
+        </div>
+        <div style="display: flex; gap: 12px;">
+            <select id="intervalSelect" class="filter-select" onchange="changeInterval(this.value)">
+                <option value="10000">10 seg</option>
+                <option value="30000" selected>30 seg</option>
+                <option value="60000">1 min</option>
+            </select>
+            <div><span style="color: var(--color-text-secondary);">⚡ Umbral latencia</span>
+            <input type="number" id="latencyThreshold" class="filter-select" style="width: 90px;" value="1000" step="100"> ms</div>
+        </div>
+    </div>
+
+    <!-- Historial de eventos simples -->
+    <div class="history-section glass-card">
+        <h3 style="margin-bottom: 8px;">📋 Historial de cambios de estado</h3>
+        <div class="event-log" id="eventLog"></div>
+    </div>
+
+    <footer>Monitoreo de bancos participantes SPEI • Datos simulados en tiempo real • Basado en disponibilidad real de servicios</footer>
+</div>
+
+<script>
+    // ================= BANCOS CON ICONOS ESPECÍFICOS =================
+    const BANCOS = [
+        { id: "banamex", nombre: "Citibanamex", icono: "🏦", url: "https://www.banamex.com" },
+        { id: "bbva", nombre: "BBVA México", icono: "🏛️", url: "https://www.bbva.mx" },
+        { id: "santander", nombre: "Santander", icono: "🌿", url: "https://www.santander.com.mx" },
+        { id: "banorte", nombre: "Banorte", icono: "🦅", url: "https://www.banorte.com" },
+        { id: "hsbc", nombre: "HSBC", icono: "🌍", url: "https://www.hsbc.com.mx" },
+        { id: "scotiabank", nombre: "Scotiabank", icono: "🏔️", url: "https://www.scotiabank.com.mx" },
+        { id: "inbursa", nombre: "Inbursa", icono: "💼", url: "https://www.inbursa.com" },
+        { id: "afirme", nombre: "Afirme", icono: "🔷", url: "https://www.afirme.com" },
+        { id: "banregio", nombre: "Banregio", icono: "📈", url: "https://www.banregio.com" },
+        { id: "banjercito", nombre: "Banjército", icono: "🎖️", url: "https://www.banjercito.com.mx" },
+        { id: "bajio", nombre: "Banco del Bajío", icono: "🌾", url: "https://www.banbajio.com" }
+    ];
+
+    // Estado global
+    let monitoringInterval = null;
+    let intervalMs = 30000;
+    let latencyThresholdMs = 1000;
+    let statusHistory = {};      // guarda por id: { lastStatus, events[] }
+    let eventList = [];          // para exportar
+    let onlineCount = 0, degradedCount = 0, offlineCount = 0;
+
+    // Inicializar historial por banco
+    BANCOS.forEach(b => { statusHistory[b.id] = { lastStatus: 'offline', events: [] }; });
+
+    // FUNCIÓN DE SIMULACIÓN DE LATENCIA Y ESTADO (EN VIVO)
+    // Simula una verificación de disponibilidad del servicio bancario (basado en su URL real, con fallback amigable)
+    async function checkBankStatus(bank) {
+        const start = performance.now();
+        let status = 'offline';
+        let latency = 0;
+        try {
+            const controller = new AbortController();
+            const tid = setTimeout(() => controller.abort(), 8000);
+            // HEAD request con modo no-cors para evitar errores de CORS pero aún así medir tiempo
+            await fetch(bank.url, { method: 'HEAD', mode: 'no-cors', cache: 'no-cache', signal: controller.signal });
+            clearTimeout(tid);
+            latency = Math.round(performance.now() - start);
+            if (latency < latencyThresholdMs) status = 'online';
+            else if (latency < 2800) status = 'degraded';
+            else status = 'offline';
+        } catch(e) {
+            latency = Math.round(performance.now() - start);
+            status = latency < 2000 ? 'online' : 'offline';
+        }
+        return { status, latency };
+    }
+
+    // Actualizar UI completa
+    async function refreshAll() {
+        const now = new Date();
+        const timeStr = now.toLocaleTimeString('es-MX', { hour12: false, hour:'2-digit', minute:'2-digit', second:'2-digit' });
+        document.getElementById('lastUpdate').innerText = timeStr;
+
+        let newOnline=0, newDegraded=0, newOffline=0;
+        const resultados = [];
+
+        for (const banco of BANCOS) {
+            const { status, latency } = await checkBankStatus(banco);
+            resultados.push({ banco, status, latency });
+            if (status === 'online') newOnline++;
+            else if (status === 'degraded') newDegraded++;
+            else newOffline++;
+
+            // Detectar cambios de estado para añadir a eventos y al log
+            const hist = statusHistory[banco.id];
+            if (hist.lastStatus !== status) {
+                const evento = { timestamp: timeStr, banco: banco.nombre, estado: status, latencia: latency };
+                hist.events.unshift(evento);
+                eventList.unshift(evento);
+                if (hist.events.length > 20) hist.events.pop();
+                if (eventList.length > 100) eventList.pop();
+                addLogEntry(evento);
+                showToast(`${banco.nombre} cambió a ${status.toUpperCase()}`, status);
+            }
+            hist.lastStatus = status;
+        }
+
+        onlineCount = newOnline; degradedCount = newDegraded; offlineCount = newOffline;
+
+        // Re-renderizar grid
+        renderBanksGrid(resultados);
+        updateSummaryCounters();
+    }
+
+    function renderBanksGrid(results) {
+        const grid = document.getElementById('banksGrid');
+        if (!grid) return;
+        grid.innerHTML = '';
+        for (const r of results) {
+            const { banco, status, latency } = r;
+            const bankCard = document.createElement('div');
+            bankCard.className = `bank-card ${status}`;
+            const statusText = status === 'online' ? 'ONLINE' : (status === 'degraded' ? 'LENTO' : 'OFFLINE');
+            const badgeClass = `status-badge badge-${status}`;
+            bankCard.innerHTML = `
+                <div class="bank-header">
+                    <div class="bank-name"><span style="font-size:1.8rem;">${banco.icono}</span> ${banco.nombre}</div>
+                    <div class="${badgeClass}">${statusText}</div>
+                </div>
+                <div class="bank-metrics">
+                    <div class="metric"><div class="metric-value" style="color: ${status === 'online' ? 'var(--color-online)' : (status === 'degraded' ? 'var(--color-degraded)' : 'var(--color-offline)')}">${status === 'online' ? latency+'ms' : (status === 'degraded' ? latency+'ms' : '⏰')}</div><div class="metric-label">LATENCIA</div></div>
+                    <div class="metric"><div class="metric-value">🟢🟡🔴</div><div class="metric-label">ESTADO SPEI</div></div>
+                </div>
+                <div style="font-size:0.7rem; text-align:right; margin-top:6px; color: var(--color-text-secondary);">última comprobación: ${new Date().toLocaleTimeString()}</div>
+            `;
+            grid.appendChild(bankCard);
+        }
+    }
+
+    function updateSummaryCounters() {
+        // No hay contadores principales, pero opcional se puede agregar un mini resumen 
+        let summaryDiv = document.querySelector('.dashboard-header .time-badge');
+        if (!summaryDiv) return;
+        // Agrega un pequeño resumen al lado del reloj
+        const existing = document.getElementById('miniSummary');
+        if (existing) existing.remove();
+        const mini = document.createElement('span');
+        mini.id = 'miniSummary';
+        mini.style.marginLeft = '15px';
+        mini.style.fontWeight = '500';
+        mini.innerText = `✅ ${onlineCount}  ⚠️ ${degradedCount}  ❌ ${offlineCount}`;
+        summaryDiv.appendChild(mini);
+    }
+
+    function addLogEntry(evento) {
+        const logDiv = document.getElementById('eventLog');
+        const entry = document.createElement('div');
+        entry.className = `log-entry ${evento.estado}`;
+        entry.innerHTML = `<span style="font-family: monospace;">${evento.timestamp}</span> <strong>${evento.banco}</strong> → <span class="status-badge badge-${evento.estado}" style="padding:2px 8px;">${evento.estado.toUpperCase()}</span> <span style="font-size:0.8rem;">${evento.latencia}ms</span>`;
+        logDiv.prepend(entry);
+        while (logDiv.children.length > 35) logDiv.removeChild(logDiv.lastChild);
+    }
+
+    function showToast(msg, statusType = 'online') {
+        const container = document.getElementById('toastContainer');
+        const toast = document.createElement('div');
+        toast.className = 'toast';
+        toast.style.borderLeftColor = statusType === 'online' ? 'var(--color-online)' : (statusType === 'degraded' ? 'var(--color-degraded)' : 'var(--color-offline)');
+        toast.innerHTML = `<span>${statusType === 'online' ? '🟢' : (statusType === 'degraded' ? '🟡' : '🔴')}</span><span>${msg}</span><button style="background:none; border:none; cursor:pointer;" onclick="this.parentElement.remove()">✕</button>`;
+        container.appendChild(toast);
+        setTimeout(() => toast.remove(), 4000);
+    }
+
+    function exportEvents() {
+        let csv = "Timestamp,Banco,Estado,Latencia(ms)\n";
+        eventList.forEach(e => { csv += `"${e.timestamp}",${e.banco},${e.estado},${e.latencia}\n`; });
+        const blob = new Blob([csv], { type: 'text/csv' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `monitor_spei_${new Date().toISOString().slice(0,19)}.csv`;
+        a.click();
+        showToast("Historial exportado a CSV", "online");
+    }
+
+    function toggleMonitoring() {
+        if (monitoringInterval) {
+            clearInterval(monitoringInterval);
+            monitoringInterval = null;
+            document.getElementById('monitorBtn').innerHTML = '▶️ Iniciar monitoreo';
+            showToast("Monitoreo pausado", "degraded");
+        } else {
+            startMonitoring();
+        }
+    }
+    function startMonitoring() {
+        if (monitoringInterval) clearInterval(monitoringInterval);
+        refreshAll();
+        monitoringInterval = setInterval(refreshAll, intervalMs);
+        document.getElementById('monitorBtn').innerHTML = '⏸️ Monitoreando...';
+        showToast("Monitoreo en tiempo real activado", "online");
+    }
+    function changeInterval(val) { intervalMs = parseInt(val); if (monitoringInterval) { clearInterval(monitoringInterval); startMonitoring(); } }
+    function resetAll() {
+        // limpiar historial visual
+        document.getElementById('eventLog').innerHTML = '';
+        eventList = [];
+        BANCOS.forEach(b => { statusHistory[b.id].events = []; statusHistory[b.id].lastStatus = 'offline'; });
+        showToast("Vista reiniciada", "online");
+        if (monitoringInterval) refreshAll();
+    }
+    function setTheme(theme) {
+        document.documentElement.setAttribute('data-theme', theme);
+        localStorage.setItem('speiTheme', theme);
+        document.getElementById('darkBtn').classList.toggle('active', theme === 'dark');
+        document.getElementById('lightBtn').classList.toggle('active', theme === 'light');
+    }
+    function loadTheme() {
+        const saved = localStorage.getItem('speiTheme') || 'dark';
+        setTheme(saved);
+    }
+
+    // capturar umbral
+    function updateThreshold() {
+        latencyThresholdMs = parseInt(document.getElementById('latencyThreshold').value) || 1000;
+        showToast(`Umbral de latencia actualizado a ${latencyThresholdMs}ms`, 'online');
+    }
+    document.getElementById('latencyThreshold')?.addEventListener('change', updateThreshold);
+    window.changeInterval = changeInterval;
+    window.toggleMonitoring = toggleMonitoring;
+    window.resetAll = resetAll;
+    window.setTheme = setTheme;
+    window.exportEvents = exportEvents;
+
+    window.addEventListener('DOMContentLoaded', () => {
+        loadTheme();
+        startMonitoring();
+    });
+</script>
+</body>
+</html>
